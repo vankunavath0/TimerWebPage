@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Focus Dashboard</title>
+  <style>
+    /* =========================================================
+       1. DESIGN TOKENS & RESET
+       ========================================================= */
+    :root {
+      --bg-fallback-1: #0b1322;
+      --bg-fallback-2: #16243d;
+      --bg-fallback-3: #10192b;
+
+      --glass-bg: rgba(18, 25, 38, 0.50);
+      --glass-bg-strong: rgba(15, 22, 34, 0.78);
+      --glass-border: rgba(255, 255, 255, 0.16);
+      --glass-highlight: rgba(255, 255, 255, 0.08);
+      --glass-shadow: 0 18px 48px rgba(0, 0, 0, 0.38);
+
+      --text-main: #f4f7fb;
+      --text-muted: rgba(226, 234, 245, 0.72);
+      --text-dim: rgba(203, 214, 230, 0.55);
+
+      --accent-cyan: #7dd3fc;
+      --accent-cyan-glow: rgba(125, 211, 252, 0.45);
+      --accent-green: #22c55e;
+      --accent-green-hover: #16a34a;
+      --accent-red: #f87171;
+      --accent-red-hover: #ef4444;
+
+      --dim-opacity: 0.38;
+      --bg-blur: 0px;
+
+      --font-ui: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100dvh;
+      overflow: hidden;
+      font-family: var(--font-ui);
+      color: var(--text-main);
+      background:
+        radial-gradient(circle at 18% 22%, rgba(56, 98, 158, 0.34), transparent 45%),
+        radial-gradient(circle at 82% 78%, rgba(30, 74, 118, 0.32), transparent 48%),
+        radial-gradient(circle at 50% 50%, rgba(22, 36, 61, 0.55), transparent 70%),
+        linear-gradient(145deg, var(--bg-fallback-1), var(--bg-fallback-2) 52%, var(--bg-fallback-3));
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    /* =========================================================
+       2. BACKGROUND WALLPAPER LAYER
+       ========================================================= */
+    .wallpaper-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    .wallpaper-media {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0;
+      transition: opacity 0.45s ease;
+      filter: blur(var(--bg-blur));
+      transform: scale(1.06); /* prevents blank edges when blur > 0 */
+    }
+
+    .wallpaper-media.is-active {
+      opacity: 1;
+    }
+
+    .wallpaper-dim {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      background: rgba(6, 10, 18, var(--dim-opacity));
+    }
+
+    /* =========================================================
+       3. GLASSMORPHISM UTILITY & SHELL
+       ========================================================= */
+    .glass {
+      background: var(--glass-bg);
+      backdrop-filter: blur(18px) saturate(135%);
+      -webkit-backdrop-filter: blur(18px) saturate(135%);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+    }
+
+    .app-shell {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(16px, 2.6vw, 32px);
+    }
+
+    /* =========================================================
+       4. TOP-LEFT SETTINGS BUTTON & DRAWER
+       ========================================================= */
+    .settings-toggle {
+      position: fixed;
+      top: clamp(14px, 2.4vh, 24px);
+      left: clamp(14px, 2.2vw, 24px);
+      z-index: 30;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 40px;
+      padding: 0 14px;
+      border-radius: 12px;
+      color: var(--text-main);
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.2s ease, transform 0.15s ease, border-color 0.2s ease;
+    }
+
+    .settings-toggle:hover {
+      background: rgba(30, 41, 59, 0.7);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .settings-toggle:active {
+      transform: scale(0.97);
+    }
+
+    .settings-toggle svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+    }
+
+    .settings-drawer {
+      position: fixed;
+      top: clamp(64px, 8vh, 74px);
+      left: clamp(14px, 2.2vw, 24px);
+      z-index: 29;
+      width: min(330px, calc(100vw - 28px));
+      max-height: calc(100dvh - 96px);
+      overflow-y: auto;
+      border-radius: 16px;
+      padding: 18px;
+      background: var(--glass-bg-strong);
+      backdrop-filter: blur(22px) saturate(140%);
+      -webkit-backdrop-filter: blur(22px) saturate(140%);
+      border: 1px solid var(--glass-border);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      transform: translateY(-10px) scale(0.98);
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    .settings-drawer.is-open {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    .drawer-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .drawer-title {
+      font-size: 0.92rem;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: var(--text-main);
+    }
+
+    .drawer-close {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      font-size: 1.2rem;
+      line-height: 1;
+    }
+
+    .drawer-close:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-main);
+    }
+
+    .setting-group {
+      margin-bottom: 14px;
+    }
+
+    .setting-group:last-child {
+      margin-bottom: 0;
+    }
+
+    .setting-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.78rem;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      color: var(--text-muted);
+      margin-bottom: 7px;
+    }
+
+    .setting-btn-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .btn-subtle {
+      flex: 1;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-main);
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease;
+    }
+
+    .btn-subtle:hover {
+      background: rgba(255, 255, 255, 0.15);
+      border-color: rgba(255, 255, 255, 0.28);
+    }
+
+    .btn-danger {
+      border-color: rgba(248, 113, 113, 0.4);
+      background: rgba(248, 113, 113, 0.14);
+      color: #fecaca;
+    }
+
+    .btn-danger:hover {
+      background: rgba(248, 113, 113, 0.26);
+    }
+
+    .url-row {
+      display: flex;
+      gap: 6px;
+    }
+
+    .text-input {
+      flex: 1;
+      min-width: 0;
+      padding: 7px 10px;
+      border-radius: 9px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(8, 12, 20, 0.55);
+      color: var(--text-main);
+      font-size: 0.82rem;
+      outline: none;
+    }
+
+    .text-input:focus {
+      border-color: var(--accent-cyan);
+    }
+
+    .range-input {
+      width: 100%;
+      accent-color: var(--accent-cyan);
+      cursor: pointer;
+    }
+
+    .setting-check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    .setting-check-row input {
+      accent-color: var(--accent-cyan);
+      width: 15px;
+      height: 15px;
+      cursor: pointer;
+    }
+
+    .wallpaper-status {
+      font-size: 0.74rem;
+      color: var(--text-dim);
+      margin-top: 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .drawer-divider {
+      height: 1px;
+      background: rgba(255, 255, 255, 0.1);
+      margin: 14px 0;
+    }
+
+    /* =========================================================
+       5. TOP-RIGHT 24-HOUR CLOCK & DAILY USAGE DIAL
+       ========================================================= */
+    .clock-widget {
+      position: fixed;
+      top: clamp(14px, 2.4vh, 24px);
+      right: clamp(14px, 2.2vw, 24px);
+      z-index: 20;
+      width: clamp(198px, 16vw, 232px);
+      border-radius: 18px;
+      padding: 16px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+    }
+
+    .live-clock {
+      font-family: var(--font-mono);
+      font-size: clamp(1.55rem, 2.1vw, 2rem);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+    }
+
+    .live-date {
+      margin-top: 5px;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      letter-spacing: 0.02em;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+    }
+
+    .dial-wrap {
+      position: relative;
+      width: clamp(156px, 13vw, 186px);
+      aspect-ratio: 1 / 1;
+      margin-top: 12px;
+      display: grid;
+      place-items: center;
+    }
+
+    .dial-svg {
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+
+    .dial-progress {
+      transition: stroke-dashoffset 0.35s linear;
+    }
+
+    .dial-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .dial-label {
+      font-size: 0.56rem;
+      font-weight: 600;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .dial-time {
+      margin-top: 2px;
+      font-family: var(--font-mono);
+      font-size: clamp(0.95rem, 1.3vw, 1.15rem);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    }
+
+    .dial-sub {
+      margin-top: 2px;
+      font-size: 0.65rem;
+      color: var(--text-dim);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* =========================================================
+       6. CENTER STACK: SLOGAN -> TIMER -> CHECKLIST
+       ========================================================= */
+    .center-stack {
+      width: clamp(320px, 50vw, 660px);
+      max-height: calc(100dvh - 36px);
+      display: flex;
+      flex-direction: column;
+      gap: clamp(12px, 1.9vh, 18px);
+    }
+
+    .panel {
+      border-radius: 16px;
+      padding: clamp(14px, 2.2vh, 22px) clamp(18px, 2.4vw, 26px);
+    }
+
+    /* --- 6A. Slogan Box --- */
+    .slogan-panel {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      min-height: clamp(86px, 13vh, 118px);
+    }
+
+    .slogan-input {
+      width: 100%;
+      outline: none;
+      border-radius: 8px;
+      padding: 4px 8px;
+      font-size: clamp(1.05rem, 1.8vw, 1.48rem);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      line-height: 1.32;
+      color: var(--text-main);
+      text-shadow: 0 2px 12px rgba(0, 0, 0, 0.42);
+      user-select: text;
+      word-break: break-word;
+      max-height: 16vh;
+      overflow-y: auto;
+      cursor: text;
+      transition: background 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .slogan-input:hover {
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .slogan-input:focus {
+      background: rgba(8, 12, 20, 0.34);
+      box-shadow: 0 0 0 1px rgba(125, 211, 252, 0.55);
+    }
+
+    .slogan-input:empty::before {
+      content: attr(data-placeholder);
+      color: var(--text-dim);
+      font-weight: 500;
+      font-style: italic;
+    }
+
+    .slogan-hint {
+      margin-top: 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.74rem;
+      color: var(--text-dim);
+      cursor: pointer;
+    }
+
+    .slogan-hint svg {
+      width: 13px;
+      height: 13px;
+      opacity: 0.85;
+    }
+
+    /* --- 6B. Timer Row --- */
+    .timer-panel {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: nowrap;
+    }
+
+    .timer-readout {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .timer-digits {
+      font-family: var(--font-mono);
+      font-size: clamp(1.9rem, 3.2vw, 2.75rem);
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      line-height: 1.05;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 2px 14px rgba(0, 0, 0, 0.42);
+    }
+
+    .timer-caption {
+      margin-top: 5px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: rgba(203, 214, 230, 0.45);
+      transition: background 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .status-dot.is-running {
+      background: #4ade80;
+      box-shadow: 0 0 10px rgba(74, 222, 128, 0.85);
+      animation: pulseDot 1.6s ease-in-out infinite;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+
+    .timer-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .ctrl-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 44px;
+      padding: 0 18px;
+      border: none;
+      border-radius: 11px;
+      font-family: var(--font-ui);
+      font-size: 0.84rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: #ffffff;
+      cursor: pointer;
+      transition: transform 0.14s ease, opacity 0.2s ease, filter 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .ctrl-btn:hover:not(:disabled) {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    .ctrl-btn:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    .ctrl-btn:disabled {
+      opacity: 0.36;
+      cursor: not-allowed;
+      box-shadow: none;
+    }
+
+    .btn-start {
+      background: linear-gradient(135deg, #22c55e, #10b981);
+      box-shadow: 0 6px 20px rgba(34, 197, 94, 0.38);
+    }
+
+    .btn-stop {
+      background: linear-gradient(135deg, #fb7185, #ef4444);
+      box-shadow: 0 6px 20px rgba(239, 68, 68, 0.36);
+    }
+
+    .btn-reset {
+      width: 44px;
+      height: 44px;
+      padding: 0;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--text-main);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: background 0.18s ease, transform 0.15s ease;
+    }
+
+    .btn-reset:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    .btn-reset:active {
+      transform: scale(0.94);
+    }
+
+    /* --- 6C. Daily Checklist --- */
+    .checklist-panel {
+      display: flex;
+      flex-direction: column;
+      max-height: clamp(185px, 34vh, 275px);
+    }
+
+    .checklist-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .checklist-title {
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 0.11em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .checklist-count {
+      font-size: 0.72rem;
+      color: var(--text-dim);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .checklist-items {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow-y: auto;
+      padding-right: 4px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    /* subtle internal scrollbar only when user adds many tasks */
+    .checklist-items::-webkit-scrollbar {
+      width: 5px;
+    }
+    .checklist-items::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 99px;
+    }
+
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 5px 8px;
+      border-radius: 9px;
+      transition: background 0.15s ease;
+    }
+
+    .check-row:hover {
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .check-box {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 19px;
+      height: 19px;
+      flex-shrink: 0;
+      border-radius: 5px;
+      border: 1.5px solid rgba(255, 255, 255, 0.42);
+      background: rgba(10, 15, 26, 0.35);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+    }
+
+    .check-box:active {
+      transform: scale(0.9);
+    }
+
+    .check-box::after {
+      content: "";
+      width: 10px;
+      height: 6px;
+      border-left: 2.2px solid #082032;
+      border-bottom: 2.2px solid #082032;
+      transform: rotate(-45deg) scale(0);
+      margin-top: -2px;
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .check-box:checked {
+      background: var(--accent-cyan);
+      border-color: var(--accent-cyan);
+    }
+
+    .check-box:checked::after {
+      transform: rotate(-45deg) scale(1);
+    }
+
+    .check-label {
+      flex: 1;
+      min-width: 0;
+      font-size: 0.92rem;
+      line-height: 1.3;
+      color: var(--text-main);
+      cursor: pointer;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+      transition: color 0.18s ease;
+    }
+
+    .check-row.is-done .check-label {
+      color: var(--text-dim);
+      text-decoration: line-through;
+    }
+
+    .check-edit-input {
+      flex: 1;
+      min-width: 0;
+      padding: 3px 7px;
+      border-radius: 6px;
+      border: 1px solid var(--accent-cyan);
+      background: rgba(8, 12, 20, 0.65);
+      color: var(--text-main);
+      font-family: inherit;
+      font-size: 0.9rem;
+      outline: none;
+    }
+
+    .row-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+
+    .check-row:hover .row-actions,
+    .check-row:focus-within .row-actions {
+      opacity: 1;
+    }
+
+    .icon-action {
+      width: 24px;
+      height: 24px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+
+    .icon-action:hover {
+      background: rgba(255, 255, 255, 0.12);
+      color: var(--text-main);
+    }
+
+    .icon-action.delete:hover {
+      color: #fca5a5;
+      background: rgba(248, 113, 113, 0.16);
+    }
+
+    .checklist-footer {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .add-item-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-main);
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease;
+    }
+
+    .add-item-btn:hover {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+
+    .add-item-form {
+      display: none;
+      width: 100%;
+      gap: 8px;
+    }
+
+    .add-item-form.is-visible {
+      display: flex;
+    }
+
+    /* =========================================================
+       7. TOAST NOTIFICATION
+       ========================================================= */
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      z-index: 50;
+      transform: translateX(-50%) translateY(18px);
+      padding: 9px 16px;
+      border-radius: 10px;
+      background
