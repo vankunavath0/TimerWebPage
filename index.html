@@ -57,4 +57,75 @@ el.slogan.textContent=state.slogan||'';el.slogan.oninput=()=>{state.slogan=el.sl
 applyOverlay();renderItems();restoreWall();tick();setInterval(tick,250);
 })();
 </script>
+ <!-- Full Screen Button -->
+<style>
+  .fs-btn {
+    position: fixed;
+    z-index: 5;
+    right: 22px;
+    bottom: 18px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    background: var(--glass);
+    color: #fff;
+    font: inherit;
+    font-size: 0.82rem;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    cursor: pointer;
+  }
+  .fs-btn:hover {
+    background: #ffffff25;
+  }
+  @media (max-width: 700px) {
+    .fs-btn {
+      top: 62px;
+      left: 12px;
+      right: auto;
+      bottom: auto;
+      padding: 8px 11px;
+      font-size: 0.76rem;
+    }
+  }
+</style>
+
+<button type="button" class="glass fs-btn" id="fsBtn" title="Toggle Full Screen (Esc to exit)">
+  &#x26F6; <span>Full Screen</span>
+</button>
+
+<script>
+  (() => {
+    const btn = document.getElementById('fsBtn');
+    const getFsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+
+    function updateLabel() {
+      btn.innerHTML = getFsEl()
+        ? '&#x2715; <span>Exit Full Screen</span>'
+        : '&#x26F6; <span>Full Screen</span>';
+    }
+
+    btn.addEventListener('click', () => {
+      if (!getFsEl()) {
+        const el = document.documentElement;
+        const req = el.requestFullscreen || el.webkitRequestFullscreen;
+        if (req) Promise.resolve(req.call(el)).catch(() => {});
+      } else {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) Promise.resolve(exit.call(document)).catch(() => {});
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && getFsEl()) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) Promise.resolve(exit.call(document)).catch(() => {});
+      }
+    });
+
+    document.addEventListener('fullscreenchange', updateLabel);
+    document.addEventListener('webkitfullscreenchange', updateLabel);
+  })();
+</script>
 </body></html>
